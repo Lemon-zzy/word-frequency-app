@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """
 文章词频分析系统
-功能：URL 正文抓取、jieba 分词、停用词/低频词过滤、Top20 词频表、7 种 Pyecharts 图表。
+功能：URL 正文抓取、jieba 分词、停用词/低频词过滤、Top20 词频排行、7 种 Pyecharts 图表。
 运行：python -m streamlit run app.py
 """
 
+import html
 import re
 import time
 from collections import Counter
@@ -19,136 +20,367 @@ from pyecharts import options as opts
 from pyecharts.charts import Bar, Funnel, Line, Pie, Radar, Scatter, WordCloud
 from streamlit_echarts import st_pyecharts
 
-# =========================
-# 页面基础配置
-# =========================
 st.set_page_config(
-    page_title="文章词频分析系统",
+    page_title="词频分析小站",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
+# =========================
+# 页面样式
+# =========================
 st.markdown(
     """
     <style>
+        #MainMenu, footer, header {visibility: hidden;}
+
+        .stApp {
+            background: #F4F7FE;
+            color: #111827;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI",
+                         "PingFang SC", "Microsoft YaHei", sans-serif;
+        }
+
         .block-container {
-            padding-top: 1.8rem;
+            padding-top: 1.2rem;
             padding-bottom: 2.5rem;
+            max-width: 1440px;
         }
 
-        .hero-card {
-            background: linear-gradient(135deg, #165DFF 0%, #4080FF 55%, #6AA1FF 100%);
-            padding: 30px 34px;
-            border-radius: 20px;
-            color: #ffffff;
+        [data-testid="stSidebar"] {
+            background: #FFFFFF;
+            border-right: 1px solid #E8EEF9;
+        }
+
+        [data-testid="stSidebar"] .block-container {
+            padding-top: 1.6rem;
+        }
+
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            background: #FFFFFF;
+            border: 1px solid #E8EEF9 !important;
+            border-radius: 22px !important;
+            box-shadow: 0 10px 30px rgba(37, 99, 235, 0.06);
+            padding: 18px 20px !important;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
             margin-bottom: 22px;
-            box-shadow: 0 12px 30px rgba(22, 93, 255, 0.22);
         }
 
-        .hero-title {
-            font-size: 34px;
-            font-weight: 800;
-            margin: 0 0 10px 0;
-            letter-spacing: 1px;
+        .brand-logo {
+            width: 44px;
+            height: 44px;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-size: 22px;
+            font-weight: 900;
+            background: linear-gradient(135deg, #2563EB, #7C3AED);
+            box-shadow: 0 10px 22px rgba(37, 99, 235, .25);
         }
 
-        .hero-desc {
-            font-size: 15px;
-            opacity: 0.92;
-            margin: 0;
-            line-height: 1.8;
-        }
-
-        .tip-card {
-            background: #F2F7FF;
-            border: 1px solid #D6E4FF;
-            border-radius: 14px;
-            padding: 14px 18px;
-            color: #1D39C4;
-            font-size: 14px;
-            line-height: 1.8;
-            margin-top: 12px;
-        }
-
-        .result-card {
-            background: #FFFFFF;
-            border: 1px solid #E8ECF3;
-            border-radius: 18px;
-            padding: 20px 22px;
-            margin-bottom: 18px;
-            box-shadow: 0 6px 18px rgba(31, 45, 61, 0.06);
-        }
-
-        .section-title {
+        .brand-title {
             font-size: 21px;
-            font-weight: 800;
-            color: #1D2129;
-            margin: 0 0 14px 0;
+            font-weight: 900;
+            color: #111827;
+            line-height: 1.1;
         }
 
-        .section-subtitle {
-            color: #86909C;
+        .brand-subtitle {
+            font-size: 12px;
+            color: #8A94A6;
+            margin-top: 3px;
+        }
+
+        .page-title {
+            font-size: 30px;
+            font-weight: 900;
+            color: #111827;
+            margin: 0;
+            letter-spacing: -.5px;
+        }
+
+        .page-desc {
+            color: #7B8497;
+            font-size: 14px;
+            margin: 7px 0 0 0;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 9px 14px;
+            border-radius: 999px;
+            background: #ECFDF5;
+            color: #047857;
+            border: 1px solid #A7F3D0;
             font-size: 13px;
-            margin-top: -6px;
-            margin-bottom: 14px;
+            font-weight: 700;
+            white-space: nowrap;
         }
 
-        div[data-testid="stMetric"] {
+        .metric-card {
             background: #FFFFFF;
-            border: 1px solid #E8ECF3;
-            border-radius: 16px;
-            padding: 16px 18px;
-            box-shadow: 0 6px 18px rgba(31, 45, 61, 0.05);
+            border: 1px solid #E8EEF9;
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 10px 28px rgba(37, 99, 235, .05);
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            height: 100%;
         }
 
-        div[data-testid="stMetricLabel"] p {
-            color: #4E5969;
+        .metric-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            flex-shrink: 0;
+        }
+
+        .icon-blue {background: #EAF2FF; color: #2563EB;}
+        .icon-green {background: #E7F9F1; color: #10B981;}
+        .icon-purple {background: #F1ECFF; color: #7C3AED;}
+        .icon-orange {background: #FFF2E8; color: #F97316;}
+
+        .metric-label {
+            color: #7B8497;
+            font-size: 13px;
+            margin-bottom: 4px;
+        }
+
+        .metric-value {
+            color: #111827;
+            font-size: 26px;
+            font-weight: 900;
+            line-height: 1.1;
+        }
+
+        .metric-unit {
+            font-size: 13px;
+            color: #8A94A6;
             font-weight: 600;
+            margin-left: 3px;
+        }
+
+        .panel-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .panel-title {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            font-size: 18px;
+            font-weight: 900;
+            color: #111827;
+            margin: 0;
+        }
+
+        .panel-desc {
+            color: #8A94A6;
+            font-size: 12px;
+            margin: 5px 0 0 28px;
+        }
+
+        .title-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #EAF2FF, #F1ECFF);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+        }
+
+        .rank-scroll {
+            max-height: 590px;
+            overflow-y: auto;
+            padding-right: 8px;
+        }
+
+        .rank-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 13px 24px;
+        }
+
+        @media (max-width: 1100px) {
+            .rank-grid {grid-template-columns: 1fr;}
+        }
+
+        .rank-row {
+            display: grid;
+            grid-template-columns: 32px minmax(72px, 112px) 1fr 48px;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .rank-badge {
+            width: 27px;
+            height: 27px;
+            border-radius: 9px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 900;
+            color: #64748B;
+            background: #F1F5F9;
+        }
+
+        .rank-badge.top1 {color: #fff; background: linear-gradient(135deg, #F97316, #FB923C);}
+        .rank-badge.top2 {color: #fff; background: linear-gradient(135deg, #2563EB, #60A5FA);}
+        .rank-badge.top3 {color: #fff; background: linear-gradient(135deg, #7C3AED, #A78BFA);}
+
+        .rank-word {
+            font-size: 14px;
+            font-weight: 800;
+            color: #1F2937;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .bar-track {
+            height: 8px;
+            border-radius: 999px;
+            background: #EEF2F7;
+            overflow: hidden;
+        }
+
+        .bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #2563EB, #60A5FA);
+        }
+
+        .rank-row:nth-child(3n) .bar-fill {
+            background: linear-gradient(90deg, #7C3AED, #A78BFA);
+        }
+
+        .rank-row:nth-child(3n+1) .bar-fill {
+            background: linear-gradient(90deg, #F97316, #FDBA74);
+        }
+
+        .rank-count {
+            text-align: right;
+            font-size: 13px;
+            font-weight: 900;
+            color: #334155;
+        }
+
+        .welcome-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-top: 18px;
+        }
+
+        @media (max-width: 1100px) {
+            .welcome-grid {grid-template-columns: repeat(2, 1fr);}
+        }
+
+        .welcome-card {
+            background: #FFFFFF;
+            border: 1px solid #E8EEF9;
+            border-radius: 20px;
+            padding: 22px;
+            box-shadow: 0 10px 30px rgba(37, 99, 235, .05);
+        }
+
+        .welcome-card .num {
+            width: 36px;
+            height: 36px;
+            border-radius: 13px;
+            background: linear-gradient(135deg, #2563EB, #7C3AED);
+            color: white;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 13px;
+        }
+
+        .welcome-card h3 {
+            margin: 0 0 7px 0;
+            font-size: 16px;
+        }
+
+        .welcome-card p {
+            margin: 0;
+            color: #7B8497;
+            line-height: 1.7;
+            font-size: 13px;
+        }
+
+        .tip-box {
+            margin-top: 16px;
+            padding: 15px 18px;
+            border-radius: 16px;
+            background: #EFF6FF;
+            border: 1px solid #BFDBFE;
+            color: #1E40AF;
+            line-height: 1.8;
+            font-size: 13px;
         }
 
         .stButton > button {
-            border-radius: 12px;
-            font-weight: 700;
-            transition: all 0.2s ease;
+            border-radius: 13px;
+            min-height: 42px;
+            font-weight: 850;
+            transition: all .2s ease;
         }
 
         .stButton > button[kind="primary"],
         .stButton > button[data-kind="primary"] {
-            background: linear-gradient(135deg, #165DFF 0%, #4080FF 100%) !important;
+            background: linear-gradient(135deg, #2563EB, #4F46E5) !important;
             border: none !important;
-            color: #FFFFFF !important;
-            box-shadow: 0 8px 20px rgba(22, 93, 255, 0.25);
-        }
-
-        .stButton > button[kind="primary"]:hover,
-        .stButton > button[data-kind="primary"]:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 12px 24px rgba(22, 93, 255, 0.32);
+            color: #fff !important;
+            box-shadow: 0 10px 22px rgba(37, 99, 235, .25);
         }
 
         .stButton > button:not([kind="primary"]):not([data-kind="primary"]) {
-            background: #FFFFFF !important;
-            border: 1px solid #D6E4FF !important;
-            color: #165DFF !important;
+            background: #fff !important;
+            border: 1px solid #D8E2F5 !important;
+            color: #2563EB !important;
         }
 
         .stDownloadButton > button {
             border-radius: 12px;
-            font-weight: 700;
-            background: #F2F7FF !important;
-            border: 1px solid #D6E4FF !important;
-            color: #165DFF !important;
-        }
-
-        [data-testid="stSidebar"] {
-            background: #F7F9FC;
-            border-right: 1px solid #E8ECF3;
+            background: #EFF6FF !important;
+            border: 1px solid #BFDBFE !important;
+            color: #1D4ED8 !important;
+            font-weight: 850;
         }
 
         .stTextInput > div > div > input,
         .stTextArea textarea {
-            border-radius: 12px;
+            border-radius: 13px;
+        }
+
+        .footer {
+            text-align: center;
+            color: #A0A8B8;
+            font-size: 12px;
+            margin-top: 24px;
         }
     </style>
     """,
@@ -156,7 +388,7 @@ st.markdown(
 )
 
 # =========================
-# 常量与分词配置
+# 常量配置
 # =========================
 STOP_WORDS = {
     "的", "了", "和", "是", "在", "我", "你", "他", "她", "它", "们",
@@ -173,12 +405,10 @@ STOP_WORDS = {
     "文字", "图片", "文章", "内容", "时间", "来源", "作者", "编辑",
 }
 
-jieba.load_userdict(
-    [
-        "人工智能", "机器学习", "深度学习", "数据分析", "大数据",
-        "Python", "Streamlit", "Pyecharts", "jieba", "爬虫",
-    ]
-)
+jieba.load_userdict([
+    "人工智能", "机器学习", "深度学习", "数据分析", "大数据",
+    "Python", "Streamlit", "Pyecharts", "jieba", "爬虫",
+])
 
 HEADERS = {
     "User-Agent": (
@@ -188,530 +418,398 @@ HEADERS = {
     )
 }
 
-CHART_TYPES = [
-    "柱状图",
-    "折线图",
-    "饼图",
-    "词云图",
-    "散点图",
-    "漏斗图",
-    "雷达图",
-]
-
-CHART_DESCRIPTIONS = {
-    "柱状图": "适合对比 Top20 关键词的出现次数。",
-    "折线图": "适合观察关键词词频从高到低的变化趋势。",
-    "饼图": "适合展示各关键词在 Top20 中的占比关系。",
-    "词云图": "词频越高的词语，在图中显示得越大。",
-    "散点图": "适合观察关键词排名与词频之间的分布关系。",
-    "漏斗图": "适合展示高频词向低频词逐层递减的过程。",
-    "雷达图": "展示前 10 个关键词的词频差异，避免标签过多拥挤。",
-}
+CHART_TYPES = ["柱状图", "折线图", "饼图", "词云图", "散点图", "漏斗图", "雷达图"]
+EXAMPLE_URL = "https://www.runoob.com/python3/python3-tutorial.html"
 
 
 # =========================
-# 数据处理函数
+# 数据处理
 # =========================
 def fetch_article_text(url: str) -> str:
-    """请求 URL，解析 HTML 并提取正文文本。"""
     response = requests.get(url, headers=HEADERS, timeout=15)
     response.raise_for_status()
-
     if response.apparent_encoding:
         response.encoding = response.apparent_encoding
 
     soup = BeautifulSoup(response.text, "html.parser")
-
     for tag in soup(["script", "style", "nav", "footer", "header", "aside", "form"]):
         tag.decompose()
 
     text = soup.get_text(separator="\n")
-    text = re.sub(r"\s+", " ", text).strip()
-    return text
+    return re.sub(r"\s+", " ", text).strip()
 
 
-def tokenize_text(text: str, min_len: int, filter_stopwords: bool):
-    """中文分词，并过滤标点、数字、单字符和停用词。"""
+def tokenize(text: str, min_len: int, use_stopwords: bool):
     words = []
-
     for word in jieba.lcut(text):
         word = word.strip()
-
         if not re.fullmatch(r"[一-龥A-Za-z]+", word):
             continue
-
         if len(word) < min_len:
             continue
-
-        if filter_stopwords and word.lower() in STOP_WORDS:
+        if use_stopwords and word.lower() in STOP_WORDS:
             continue
-
         words.append(word)
-
     return words
 
 
-def count_words(words, min_frequency=1, excluded_words=None, top_n=20):
-    """统计词频，并按最低词频、排除词和 TopN 进行过滤。"""
-    excluded_words = set(excluded_words or [])
+def count_words(words, min_frequency=1, excluded=None, top_n=20):
+    excluded = set(excluded or [])
     counter = Counter(words)
-
     result = []
     for word, count in counter.most_common():
-        if count < min_frequency:
-            continue
-        if word in excluded_words:
+        if count < min_frequency or word in excluded:
             continue
         result.append((word, count))
-
     return result[:top_n]
 
 
-def build_chart(chart_type: str, top_data):
-    """根据选择生成 7 种 Pyecharts 图表之一。"""
-    words = [item[0] for item in top_data]
-    counts = [item[1] for item in top_data]
-
-    if not top_data:
-        return None
+def build_chart(chart_type: str, data):
+    words = [x[0] for x in data]
+    values = [x[1] for x in data]
 
     if chart_type == "柱状图":
         return (
-            Bar(init_opts=opts.InitOpts(width="100%", height="560px"))
+            Bar(init_opts=opts.InitOpts(width="100%", height="430px"))
             .add_xaxis(words)
             .add_yaxis(
-                "词频",
-                counts,
-                bar_max_width=42,
-                label_opts=opts.LabelOpts(position="top", font_size=10),
-                itemstyle_opts=opts.ItemStyleOpts(color="#165DFF"),
+                "词频", values, bar_max_width=34,
+                label_opts=opts.LabelOpts(position="top", font_size=9),
+                itemstyle_opts=opts.ItemStyleOpts(color="#3B82F6"),
             )
             .set_global_opts(
-                title_opts=opts.TitleOpts(
-                    title="Top20 关键词词频柱状图",
-                    pos_left="center",
-                    title_textstyle_opts=opts.TextStyleOpts(font_size=18),
-                ),
-                xaxis_opts=opts.AxisOpts(
-                    name="关键词",
-                    axislabel_opts=opts.LabelOpts(rotate=40, font_size=11),
-                ),
+                title_opts=opts.TitleOpts(title="Top20 词频柱状图", pos_left="center"),
+                xaxis_opts=opts.AxisOpts(axislabel_opts={"rotate": 38, "fontSize": 10}),
                 yaxis_opts=opts.AxisOpts(name="出现次数"),
                 tooltip_opts=opts.TooltipOpts(trigger="axis"),
-                toolbox_opts=opts.ToolboxOpts(is_show=True),
-                datazoom_opts=[opts.DataZoomOpts(type_="inside")],
+                toolbox_opts=opts.ToolboxOpts(),
             )
         )
 
     if chart_type == "折线图":
         return (
-            Line(init_opts=opts.InitOpts(width="100%", height="560px"))
+            Line(init_opts=opts.InitOpts(width="100%", height="430px"))
             .add_xaxis(words)
             .add_yaxis(
-                "词频",
-                counts,
-                is_smooth=True,
-                symbol="circle",
-                symbol_size=8,
-                linestyle_opts=opts.LineStyleOpts(width=3, color="#165DFF"),
-                itemstyle_opts=opts.ItemStyleOpts(color="#165DFF"),
-                label_opts=opts.LabelOpts(is_show=False),
-                areastyle_opts=opts.AreaStyleOpts(opacity=0.12),
+                "词频", values, is_smooth=True,
+                linestyle_opts=opts.LineStyleOpts(width=3, color="#2563EB"),
+                itemstyle_opts=opts.ItemStyleOpts(color="#2563EB"),
+                areastyle_opts=opts.AreaStyleOpts(opacity=0.14),
             )
             .set_global_opts(
-                title_opts=opts.TitleOpts(
-                    title="Top20 关键词词频折线图",
-                    pos_left="center",
-                ),
-                xaxis_opts=opts.AxisOpts(axislabel_opts={"rotate": 40}),
+                title_opts=opts.TitleOpts(title="词频趋势折线图", pos_left="center"),
+                xaxis_opts=opts.AxisOpts(axislabel_opts={"rotate": 38}),
                 yaxis_opts=opts.AxisOpts(name="出现次数"),
                 tooltip_opts=opts.TooltipOpts(trigger="axis"),
-                toolbox_opts=opts.ToolboxOpts(is_show=True),
             )
         )
 
     if chart_type == "饼图":
         return (
-            Pie(init_opts=opts.InitOpts(width="100%", height="620px"))
-            .add(
-                "词频",
-                top_data,
-                radius=["38%", "68%"],
-                center=["50%", "52%"],
-                label_opts=opts.LabelOpts(formatter="{b}: {c} ({d}%)"),
-            )
+            Pie(init_opts=opts.InitOpts(width="100%", height="430px"))
+            .add("", data, radius=["38%", "66%"])
             .set_global_opts(
-                title_opts=opts.TitleOpts(
-                    title="Top20 关键词占比图",
-                    pos_left="center",
-                ),
-                legend_opts=opts.LegendOpts(
-                    type_="scroll",
-                    orient="vertical",
-                    pos_right="2%",
-                    pos_top="15%",
-                ),
-                tooltip_opts=opts.TooltipOpts(
-                    trigger="item",
-                    formatter="{b}<br/>词频：{c}<br/>占比：{d}%",
-                ),
+                title_opts=opts.TitleOpts(title="Top20 词频占比", pos_left="center"),
+                legend_opts=opts.LegendOpts(type_="scroll", orient="vertical", pos_right="1%"),
             )
         )
 
     if chart_type == "词云图":
         return (
-            WordCloud(init_opts=opts.InitOpts(width="100%", height="620px"))
-            .add(
-                series_name="词频",
-                data_pair=top_data,
-                word_size_range=[16, 72],
-                shape="circle",
-                textstyle_opts=opts.TextStyleOpts(font_family="Microsoft YaHei"),
-            )
-            .set_global_opts(
-                title_opts=opts.TitleOpts(
-                    title="Top20 关键词词云图",
-                    pos_left="center",
-                ),
-                tooltip_opts=opts.TooltipOpts(is_show=True),
-            )
+            WordCloud(init_opts=opts.InitOpts(width="100%", height="430px"))
+            .add("词频", data, word_size_range=[14, 68], shape="circle")
+            .set_global_opts(title_opts=opts.TitleOpts(title="关键词词云图", pos_left="center"))
         )
 
     if chart_type == "散点图":
         return (
-            Scatter(init_opts=opts.InitOpts(width="100%", height="560px"))
+            Scatter(init_opts=opts.InitOpts(width="100%", height="430px"))
             .add_xaxis(words)
             .add_yaxis(
-                "词频",
-                counts,
-                symbol_size=14,
-                itemstyle_opts=opts.ItemStyleOpts(color="#0FC6C2"),
-                label_opts=opts.LabelOpts(position="top", formatter="{c}"),
+                "词频", values, symbol_size=13,
+                itemstyle_opts=opts.ItemStyleOpts(color="#06B6D4"),
             )
             .set_global_opts(
-                title_opts=opts.TitleOpts(
-                    title="Top20 关键词散点图",
-                    pos_left="center",
-                ),
-                xaxis_opts=opts.AxisOpts(axislabel_opts={"rotate": 40}),
+                title_opts=opts.TitleOpts(title="词频分布散点图", pos_left="center"),
+                xaxis_opts=opts.AxisOpts(axislabel_opts={"rotate": 38}),
                 yaxis_opts=opts.AxisOpts(name="出现次数"),
-                tooltip_opts=opts.TooltipOpts(
-                    trigger="item",
-                    formatter="关键词：{b}<br/>词频：{c}",
-                ),
-                toolbox_opts=opts.ToolboxOpts(is_show=True),
             )
         )
 
     if chart_type == "漏斗图":
         return (
-            Funnel(init_opts=opts.InitOpts(width="100%", height="620px"))
-            .add(
-                "词频",
-                top_data,
-                sort_="descending",
-                gap=3,
-                label_opts=opts.LabelOpts(position="inside", formatter="{b}: {c}"),
-                itemstyle_opts=opts.ItemStyleOpts(border_color="#fff", border_width=1),
-            )
-            .set_global_opts(
-                title_opts=opts.TitleOpts(
-                    title="Top20 关键词漏斗图",
-                    pos_left="center",
-                ),
-                tooltip_opts=opts.TooltipOpts(trigger="item"),
-            )
+            Funnel(init_opts=opts.InitOpts(width="100%", height="430px"))
+            .add("词频", data, sort_="descending", label_opts=opts.LabelOpts(position="inside"))
+            .set_global_opts(title_opts=opts.TitleOpts(title="词频递减漏斗图", pos_left="center"))
         )
 
-    if chart_type == "雷达图":
-        radar_data = top_data[:10]
-        radar_words = [word for word, _ in radar_data]
-        radar_counts = [count for _, count in radar_data]
-        max_count = max(radar_counts) if radar_counts else 1
-
-        schema = [
-            opts.RadarIndicatorItem(name=word, max_=max_count)
-            for word in radar_words
-        ]
-
-        return (
-            Radar(init_opts=opts.InitOpts(width="100%", height="620px"))
-            .add_schema(
-                schema=schema,
-                shape="polygon",
-                splitarea_opt=opts.SplitAreaOpts(
-                    is_show=True,
-                    areastyle_opts=opts.AreaStyleOpts(opacity=0.08),
-                ),
-                axisname_opt=opts.TextStyleOpts(font_size=12, color="#1D2129"),
-            )
-            .add(
-                "词频",
-                [radar_counts],
-                color="#165DFF",
-                areastyle_opts=opts.AreaStyleOpts(opacity=0.22),
-                linestyle_opts=opts.LineStyleOpts(width=2),
-            )
-            .set_global_opts(
-                title_opts=opts.TitleOpts(
-                    title="Top10 关键词雷达图",
-                    pos_left="center",
-                ),
-                legend_opts=opts.LegendOpts(pos_bottom="2%"),
-            )
-        )
-
-    return None
+    radar_data = data[:10]
+    names = [x[0] for x in radar_data]
+    vals = [x[1] for x in radar_data]
+    max_v = max(vals) if vals else 1
+    return (
+        Radar(init_opts=opts.InitOpts(width="100%", height="430px"))
+        .add_schema(schema=[opts.RadarIndicatorItem(name=n, max_=max_v) for n in names])
+        .add("词频", [vals], color="#7C3AED", areastyle_opts=opts.AreaStyleOpts(opacity=.22))
+        .set_global_opts(title_opts=opts.TitleOpts(title="Top10 雷达图", pos_left="center"))
+    )
 
 
-# =========================
-# 会话状态
-# =========================
-if "analysis_result" not in st.session_state:
-    st.session_state.analysis_result = None
+def metric_card(icon, color_class, label, value, unit=""):
+    return f"""
+    <div class="metric-card">
+        <div class="metric-icon {color_class}">{icon}</div>
+        <div>
+            <div class="metric-label">{label}</div>
+            <div class="metric-value">{value}<span class="metric-unit">{unit}</span></div>
+        </div>
+    </div>
+    """
 
 
 # =========================
 # 侧边栏
 # =========================
 with st.sidebar:
-    st.markdown("## ⚙️ 分析设置")
-
-    chart_type = st.selectbox(
-        "图表类型",
-        CHART_TYPES,
-        index=0,
-        help="选择需要展示的可视化图表，共 7 种。",
-    )
-
-    st.markdown("---")
-
-    filter_stopwords = st.checkbox(
-        "过滤停用词",
-        value=True,
-        help="过滤“的、了、是、在”等对主题表达帮助较小的常见词。",
-    )
-
-    min_word_len = st.slider(
-        "最小词语长度",
-        min_value=1,
-        max_value=4,
-        value=2,
-        help="例如设置为 2，会过滤单字词。",
-    )
-
-    min_frequency = st.slider(
-        "最低词频",
-        min_value=1,
-        max_value=20,
-        value=1,
-        help="只保留出现次数不少于该值的词语，用于过滤低频词。",
-    )
-
-    excluded_words = []
-    if st.session_state.analysis_result:
-        preview_words = [
-            word
-            for word, _ in Counter(
-                tokenize_text(
-                    st.session_state.analysis_result["text"],
-                    min_len=min_word_len,
-                    filter_stopwords=filter_stopwords,
-                )
-            ).most_common(20)
-        ]
-        excluded_words = st.multiselect(
-            "排除指定关键词",
-            options=preview_words,
-            default=[],
-            help="选择后，这些词不会出现在词频表和图表中。",
-        )
-
-    st.markdown("---")
-    st.caption("数据仅在当前会话中处理，不会保存文章原文。")
-
-
-# =========================
-# 页面主体
-# =========================
-st.markdown(
-    """
-    <div class="hero-card">
-        <div class="hero-title">📊 文章词频分析系统</div>
-        <p class="hero-desc">
-            输入文章链接，自动完成网页正文抓取、中文分词、停用词过滤、词频统计与交互式可视化。
-            支持柱状图、折线图、饼图、词云图、散点图、漏斗图和雷达图。
-        </p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
-url = st.text_input(
-    "文章链接",
-    placeholder="请输入以 http:// 或 https:// 开头的文章地址",
-    label_visibility="visible",
-)
-
-col_analyze, col_clear = st.columns([1, 1], gap="small")
-
-with col_analyze:
-    analyze_clicked = st.button("🚀 开始分析", type="primary", use_container_width=True)
-
-with col_clear:
-    clear_clicked = st.button("🧹 清空结果", use_container_width=True)
-
-if clear_clicked:
-    st.session_state.analysis_result = None
-    st.rerun()
-
-if analyze_clicked:
-    if not url.strip():
-        st.warning("请先输入文章链接。")
-    elif not url.startswith(("http://", "https://")):
-        st.error("链接格式不正确，请输入以 http:// 或 https:// 开头的完整网址。")
-    else:
-        try:
-            with st.spinner("正在抓取网页并分析内容，请稍候……"):
-                start_time = time.time()
-                article_text = fetch_article_text(url.strip())
-                elapsed = time.time() - start_time
-
-            if len(article_text) < 50:
-                st.error("抓取到的正文内容过少，可能是动态页面、登录页面或网站限制访问。")
-            else:
-                st.session_state.analysis_result = {
-                    "url": url.strip(),
-                    "text": article_text,
-                    "char_count": len(article_text),
-                    "elapsed": elapsed,
-                    "analyzed_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                }
-                st.success("分析完成！下方已生成词频统计和可视化图表。")
-                st.rerun()
-
-        except requests.exceptions.MissingSchema:
-            st.error("链接缺少协议头，请确认网址以 http:// 或 https:// 开头。")
-        except requests.exceptions.RequestException as error:
-            st.error(f"网页请求失败：{error}")
-        except Exception as error:
-            st.error(f"程序运行出错：{error}")
-
-result = st.session_state.analysis_result
-
-if result is None:
     st.markdown(
         """
-        <div class="tip-card">
-            <b>使用提示</b><br/>
-            1. 推荐测试静态文章页，例如：
-            <code>https://www.runoob.com/python3/python3-tutorial.html</code><br/>
-            2. 部分需要登录、动态加载或开启反爬保护的网站可能无法直接抓取。<br/>
-            3. 在左侧可以切换图表类型、调整词语长度、最低词频并排除指定关键词。
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-else:
-    words = tokenize_text(
-        result["text"],
-        min_len=min_word_len,
-        filter_stopwords=filter_stopwords,
-    )
-
-    top_data = count_words(
-        words,
-        min_frequency=min_frequency,
-        excluded_words=excluded_words,
-        top_n=20,
-    )
-
-    st.markdown(
-        f"""
-        <div class="result-card">
-            <div class="section-title">📌 分析概览</div>
-            <div class="section-subtitle">分析时间：{result["analyzed_at"]}</div>
+        <div class="brand">
+            <div class="brand-logo">W</div>
+            <div>
+                <div class="brand-title">词频分析小站</div>
+                <div class="brand-subtitle">Word Frequency Studio</div>
+            </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    metric_col1, metric_col2, metric_col3, metric_col4 = st.columns(4)
-    metric_col1.metric("正文字符数", result["char_count"])
-    metric_col2.metric("有效词语数", len(words))
-    metric_col3.metric("展示关键词数", len(top_data))
-    metric_col4.metric("抓取耗时", f'{result["elapsed"]:.2f} 秒')
+    st.markdown("### ⚙️ 分析设置")
+    chart_type = st.selectbox("图表类型", CHART_TYPES, index=0)
+    use_stopwords = st.checkbox("过滤停用词", value=True)
+    min_len = st.slider("最小词语长度", 1, 4, 2)
+    min_frequency = st.slider("最低词频", 1, 100, 1)
 
-    st.markdown("")
+    excluded_words = []
+    if st.session_state.get("article"):
+        preview = [
+            w for w, _ in Counter(
+                tokenize(st.session_state["article"]["text"], min_len, use_stopwords)
+            ).most_common(60)
+        ]
+        excluded_words = st.multiselect("排除关键词", preview, default=[])
 
-    with st.expander("📄 查看抓取到的正文内容（前 5000 字）"):
-        st.write(result["text"][:5000])
+    st.markdown("---")
+    if st.button("🧹 清空当前结果", use_container_width=True):
+        st.session_state.pop("article", None)
+        st.rerun()
 
-    st.markdown("")
+    st.caption("文本仅在当前会话中处理，不会保存原文。")
 
-    if not top_data:
-        st.warning("当前筛选条件下没有可展示的词语，请降低最低词频、调小词语长度或取消排除词。")
-    else:
-        table_data = pd.DataFrame(
-            [
-                {"排名": index + 1, "关键词": word, "词频": count}
-                for index, (word, count) in enumerate(top_data)
-            ]
+
+# =========================
+# 数据导入区
+# =========================
+with st.expander("🔗 数据导入 / 输入文章链接", expanded=not st.session_state.get("article")):
+    if "url_input" not in st.session_state:
+        st.session_state.url_input = ""
+
+    input_col, example_col = st.columns([5, 1.2])
+    with input_col:
+        url = st.text_input(
+            "文章 URL",
+            key="url_input",
+            placeholder="请输入以 http:// 或 https:// 开头的文章地址",
+            label_visibility="collapsed",
         )
+    with example_col:
+        example_clicked = st.button("填入示例", use_container_width=True)
 
-        table_col, download_col = st.columns([4, 1])
+    run_col, tip_col = st.columns([1.2, 4])
+    with run_col:
+        analyze_clicked = st.button("🚀 开始分析", type="primary", use_container_width=True)
 
-        with table_col:
-            st.markdown(
-                """
-                <div class="result-card">
-                    <div class="section-title">🏆 词频排名 Top20</div>
-                    <div class="section-subtitle">表格会随左侧筛选条件实时更新。</div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+    if example_clicked:
+        st.session_state.url_input = EXAMPLE_URL
+        st.rerun()
 
-            st.dataframe(
-                table_data,
-                use_container_width=True,
-                hide_index=True,
-                height=430,
-            )
+    if analyze_clicked:
+        if not url.strip():
+            st.warning("请先输入文章链接。")
+        elif not url.startswith(("http://", "https://")):
+            st.error("链接必须以 http:// 或 https:// 开头。")
+        else:
+            try:
+                with st.spinner("正在抓取网页并进行分词统计……"):
+                    start = time.time()
+                    text = fetch_article_text(url.strip())
+                    elapsed = time.time() - start
 
-        with download_col:
-            st.markdown("<div style='height: 42px;'></div>", unsafe_allow_html=True)
-            csv_data = table_data.to_csv(index=False).encode("utf-8-sig")
-            st.download_button(
-                label="⬇️ 下载 CSV",
-                data=csv_data,
-                file_name="top20_keywords.csv",
-                mime="text/csv",
-                use_container_width=True,
-            )
+                if len(text) < 50:
+                    st.error("正文内容过少，可能是动态页面、登录页面或网站限制访问。")
+                else:
+                    st.session_state["article"] = {
+                        "url": url.strip(),
+                        "text": text,
+                        "chars": len(text),
+                        "elapsed": elapsed,
+                        "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    }
+                    st.success("分析完成，结果已更新。")
+                    st.rerun()
+            except requests.exceptions.RequestException as error:
+                st.error(f"网页请求失败：{error}")
+            except Exception as error:
+                st.error(f"程序运行出错：{error}")
 
-        st.markdown("")
+article = st.session_state.get("article")
 
+# =========================
+# 未分析状态
+# =========================
+if article is None:
+    st.markdown(
+        """
+        <div>
+            <h1 class="page-title">词频统计结果</h1>
+            <p class="page-desc">输入文章链接后，将自动完成正文抓取、中文分词、词频排行与可视化展示。</p>
+        </div>
+        <div class="welcome-grid">
+            <div class="welcome-card"><div class="num">1</div><h3>正文抓取</h3><p>根据 URL 获取网页正文，自动清理脚本和样式内容。</p></div>
+            <div class="welcome-card"><div class="num">2</div><h3>中文分词</h3><p>使用 jieba 分词，并过滤标点、单字和停用词。</p></div>
+            <div class="welcome-card"><div class="num">3</div><h3>词频统计</h3><p>统计高频关键词，支持最低词频和排除词筛选。</p></div>
+            <div class="welcome-card"><div class="num">4</div><h3>可视化展示</h3><p>提供柱状图、词云图、饼图等 7 种交互图表。</p></div>
+        </div>
+        <div class="tip-box">
+            推荐测试链接：<a href="https://www.runoob.com/python3/python3-tutorial.html" target="_blank">
+            https://www.runoob.com/python3/python3-tutorial.html</a>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+# =========================
+# 分析结果仪表盘
+# =========================
+else:
+    words = tokenize(article["text"], min_len, use_stopwords)
+    counter = Counter(words)
+    top_data = count_words(words, min_frequency, excluded_words, 20)
+
+    head_l, head_r = st.columns([3, 1])
+    with head_l:
+        st.markdown(
+            """
+            <h1 class="page-title">词频统计结果</h1>
+            <p class="page-desc">基于 jieba 分词与词频统计算法，快速提炼文章核心关键词与词频分布。</p>
+            """,
+            unsafe_allow_html=True,
+        )
+    with head_r:
         st.markdown(
             f"""
-            <div class="result-card">
-                <div class="section-title">📈 可视化结果：{chart_type}</div>
-                <div class="section-subtitle">{CHART_DESCRIPTIONS[chart_type]}</div>
+            <div style="display:flex;justify-content:flex-end;padding-top:10px;">
+                <span class="status-pill">✅ 分析完成 · {article["elapsed"]:.2f}s</span>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        chart = build_chart(chart_type, top_data)
-        if chart is not None:
-            st_pyecharts(chart, height="640px", key=f"chart_{chart_type}")
+    st.markdown("")
 
-    st.markdown(
-        f"""
-        <div class="tip-card">
-            <b>当前分析链接：</b><br/>
-            <a href="{result["url"]}" target="_blank">{result["url"]}</a>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    m1, m2, m3, m4 = st.columns(4)
+    with m1:
+        st.markdown(metric_card("📄", "icon-blue", "正文长度", f'{article["chars"]:,}', "字"), unsafe_allow_html=True)
+    with m2:
+        st.markdown(metric_card("🔤", "icon-green", "有效词数", f'{len(words):,}', "个"), unsafe_allow_html=True)
+    with m3:
+        st.markdown(metric_card("🏷️", "icon-purple", "不同关键词", f'{len(counter):,}', "个"), unsafe_allow_html=True)
+    with m4:
+        st.markdown(metric_card("⏱️", "icon-orange", "分析耗时", f'{article["elapsed"]:.2f}', "秒"), unsafe_allow_html=True)
+
+    st.markdown("")
+
+    if not top_data:
+        st.warning("当前筛选条件下没有结果，请降低最低词频、调小词语长度或取消排除词。")
+    else:
+        max_count = max(c for _, c in top_data)
+        df = pd.DataFrame(
+            [{"排名": i + 1, "关键词": w, "词频": c} for i, (w, c) in enumerate(top_data)]
+        )
+
+        rank_col, action_col = st.columns([5, 1.2])
+        with rank_col:
+            st.markdown(
+                """
+                <div class="panel-head">
+                    <div>
+                        <h2 class="panel-title"><span class="title-icon">🏆</span>关键词词频排行</h2>
+                        <div class="panel-desc">按出现次数从高到低展示 Top20，进度条按最高词频归一化。</div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        with action_col:
+            csv_bytes = df.to_csv(index=False).encode("utf-8-sig")
+            st.download_button("⬇️ 导出 CSV", csv_bytes, "top20_keywords.csv", "text/csv")
+
+        rows_html = []
+        for i, (word, count) in enumerate(top_data):
+            badge_class = "top1" if i == 0 else "top2" if i == 1 else "top3" if i == 2 else ""
+            width = count / max_count * 100
+            safe_word = html.escape(word)
+            rows_html.append(
+                f"""
+                <div class="rank-row">
+                    <div class="rank-badge {badge_class}">{i + 1}</div>
+                    <div class="rank-word" title="{safe_word}">{safe_word}</div>
+                    <div class="bar-track"><div class="bar-fill" style="width:{width:.1f}%"></div></div>
+                    <div class="rank-count">{count}</div>
+                </div>
+                """
+            )
+
+        st.markdown(
+            f'<div class="rank-scroll"><div class="rank-grid">{"".join(rows_html)}</div></div>',
+            unsafe_allow_html=True,
+        )
+
+        with st.expander("查看标准 Top20 表格"):
+            st.dataframe(df, use_container_width=True, hide_index=True)
+
+        st.markdown("")
+
+        chart_left, chart_right = st.columns([1.25, 1])
+
+        with chart_left:
+            st.markdown(
+                f"""
+                <div class="panel-head">
+                    <h2 class="panel-title"><span class="title-icon">📈</span>{chart_type}</h2>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st_pyecharts(build_chart(chart_type, top_data), height="430px", key=f"main_{chart_type}")
+
+        with chart_right:
+            st.markdown(
+                """
+                <div class="panel-head">
+                    <h2 class="panel-title"><span class="title-icon">☁️</span>关键词词云</h2>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if chart_type == "词云图":
+                st_pyecharts(build_chart("柱状图", top_data), height="430px", key="side_bar")
+            else:
+                st_pyecharts(build_chart("词云图", top_data), height="430px", key="side_wordcloud")
+
+        with st.expander("查看抓取原文与分析信息"):
+            st.caption(f'分析时间：{article["time"]}')
+            st.code(article["url"], language="text")
+            st.text_area("正文内容", article["text"][:5000], height=260)
+
+st.markdown('<div class="footer">词频分析小站 · Streamlit + jieba + Pyecharts</div>', unsafe_allow_html=True)
