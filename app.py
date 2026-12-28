@@ -754,26 +754,21 @@ else:
             csv_bytes = df.to_csv(index=False).encode("utf-8-sig")
             st.download_button("⬇️ 导出 CSV", csv_bytes, "top20_keywords.csv", "text/csv")
 
-        rows_html = []
-        for i, (word, count) in enumerate(top_data):
-            badge_class = "top1" if i == 0 else "top2" if i == 1 else "top3" if i == 2 else ""
-            width = count / max_count * 100
-            safe_word = html.escape(word)
-            rows_html.append(
-                f"""
-                <div class="rank-row">
-                    <div class="rank-badge {badge_class}">{i + 1}</div>
-                    <div class="rank-word" title="{safe_word}">{safe_word}</div>
-                    <div class="bar-track"><div class="bar-fill" style="width:{width:.1f}%"></div></div>
-                    <div class="rank-count">{count}</div>
-                </div>
-                """
-            )
+        rank_left, rank_right = st.columns(2, gap="large")
+        rank_groups = [
+            (rank_left, list(enumerate(top_data[:10]))),
+            (rank_right, list(enumerate(top_data[10:], start=10))),
+        ]
 
-        st.markdown(
-            f'<div class="rank-scroll"><div class="rank-grid">{"".join(rows_html)}</div></div>',
-            unsafe_allow_html=True,
-        )
+        for rank_col, rank_items in rank_groups:
+            with rank_col:
+                for i, (word, count) in rank_items:
+                    c_rank, c_word, c_bar, c_count = st.columns([0.55, 1.25, 2.3, 0.55])
+                    medal = ["🥇", "🥈", "🥉"][i] if i < 3 else str(i + 1)
+                    c_rank.markdown(f"**{medal}**")
+                    c_word.markdown(f"**{word}**")
+                    c_bar.progress(min(count / max_count, 1.0))
+                    c_count.markdown(f"**{count}**")
 
         with st.expander("查看标准 Top20 表格"):
             st.dataframe(df, use_container_width=True, hide_index=True)
