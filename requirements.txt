@@ -1,5 +1,7 @@
 streamlit
-jieba
 requests
 beautifulsoup4
+jieba
 pandas
+pyecharts
+streamlit-echarts
