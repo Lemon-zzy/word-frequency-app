@@ -108,13 +108,47 @@ st.markdown(
         }
 
         .stButton > button {
-            border-radius: 10px;
+            border-radius: 12px;
             font-weight: 700;
+            transition: all 0.2s ease;
+        }
+
+        .stButton > button[kind="primary"],
+        .stButton > button[data-kind="primary"] {
+            background: linear-gradient(135deg, #165DFF 0%, #4080FF 100%) !important;
+            border: none !important;
+            color: #FFFFFF !important;
+            box-shadow: 0 8px 20px rgba(22, 93, 255, 0.25);
+        }
+
+        .stButton > button[kind="primary"]:hover,
+        .stButton > button[data-kind="primary"]:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 12px 24px rgba(22, 93, 255, 0.32);
+        }
+
+        .stButton > button:not([kind="primary"]):not([data-kind="primary"]) {
+            background: #FFFFFF !important;
+            border: 1px solid #D6E4FF !important;
+            color: #165DFF !important;
         }
 
         .stDownloadButton > button {
-            border-radius: 10px;
+            border-radius: 12px;
             font-weight: 700;
+            background: #F2F7FF !important;
+            border: 1px solid #D6E4FF !important;
+            color: #165DFF !important;
+        }
+
+        [data-testid="stSidebar"] {
+            background: #F7F9FC;
+            border-right: 1px solid #E8ECF3;
+        }
+
+        .stTextInput > div > div > input,
+        .stTextArea textarea {
+            border-radius: 12px;
         }
     </style>
     """,
