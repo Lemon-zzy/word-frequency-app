@@ -1,7 +1,6 @@
-streamlit
+streamlit==1.64.0
 jieba
 requests
 beautifulsoup4
 pandas
 pyecharts
-streamlit-echarts
